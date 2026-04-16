@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use crate::types::{UsageRecord, UsageDay};
+use chrono::Datelike; // provides .year() and .month() on DateTime
 
 pub struct ModelPricing {
     pub input_per_mtok: f64,
@@ -54,20 +55,73 @@ pub struct Aggregator {
 }
 
 impl Aggregator {
-    #[allow(dead_code)]
-    pub fn new() -> Self { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn from_records(_records: Vec<UsageRecord>) -> Self { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn add_records(&mut self, _records: Vec<UsageRecord>) { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn get_day(&self, _date: &str) -> UsageDay { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn get_month(&self, _year: i32, _month: u32) -> Vec<UsageDay> { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn get_today(&self) -> UsageDay { unimplemented!() }
-    #[allow(dead_code)]
-    pub fn get_current_month(&self) -> Vec<UsageDay> { unimplemented!() }
+    pub fn new() -> Self {
+        Self { days: HashMap::new() }
+    }
+
+    pub fn from_records(records: Vec<UsageRecord>) -> Self {
+        let mut agg = Self::new();
+        agg.add_records(records);
+        agg
+    }
+
+    pub fn add_records(&mut self, records: Vec<UsageRecord>) {
+        for rec in records {
+            let date = &rec.timestamp[..10]; // "YYYY-MM-DD"
+            let day = self.days.entry(date.to_string()).or_default();
+
+            let pricing = get_pricing(&rec.model);
+            let cost = calculate_cost(
+                rec.input_tokens,
+                rec.output_tokens,
+                rec.cache_creation_tokens,
+                rec.cache_read_tokens,
+                &pricing,
+            );
+
+            day.date = date.to_string();
+            day.tokens_in += rec.input_tokens;
+            day.tokens_out += rec.output_tokens;
+            day.cache_creation_tokens += rec.cache_creation_tokens;
+            day.cache_read_tokens += rec.cache_read_tokens;
+            day.cost += cost;
+
+            let model_entry = day.by_model.entry(rec.model.clone()).or_default();
+            model_entry.tokens_in += rec.input_tokens;
+            model_entry.tokens_out += rec.output_tokens;
+            model_entry.cost += cost;
+
+            let project_entry = day.by_project.entry(rec.project.clone()).or_default();
+            project_entry.tokens_in += rec.input_tokens;
+            project_entry.tokens_out += rec.output_tokens;
+            project_entry.cost += cost;
+        }
+    }
+
+    pub fn get_day(&self, date: &str) -> UsageDay {
+        self.days.get(date).cloned().unwrap_or_default()
+    }
+
+    pub fn get_month(&self, year: i32, month: u32) -> Vec<UsageDay> {
+        let prefix = format!("{:04}-{:02}", year, month);
+        let mut days: Vec<UsageDay> = self.days
+            .values()
+            .filter(|d| d.date.starts_with(&prefix))
+            .cloned()
+            .collect();
+        days.sort_by(|a, b| a.date.cmp(&b.date));
+        days
+    }
+
+    pub fn get_today(&self) -> UsageDay {
+        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        self.get_day(&today)
+    }
+
+    pub fn get_current_month(&self) -> Vec<UsageDay> {
+        let now = chrono::Utc::now();
+        self.get_month(now.year(), now.month())
+    }
 }
 
 #[cfg(test)]
@@ -103,5 +157,65 @@ mod tests {
         let pricing = get_pricing("claude-unknown-model");
         let cost = calculate_cost(1_000_000, 0, 0, 0, &pricing);
         assert!(cost > 0.0);
+    }
+
+    fn make_record(date_time: &str, model: &str, project: &str, input: u64, output: u64) -> UsageRecord {
+        UsageRecord {
+            timestamp: format!("{}T10:00:00.000Z", date_time),
+            model: model.to_string(),
+            project: project.to_string(),
+            input_tokens: input,
+            output_tokens: output,
+            cache_creation_tokens: 0,
+            cache_read_tokens: 0,
+        }
+    }
+
+    #[test]
+    fn test_daily_token_rollup() {
+        let records = vec![
+            make_record("2026-04-16", "claude-sonnet-4-6", "voice-assistant", 1000, 200),
+            make_record("2026-04-16", "claude-sonnet-4-6", "voice-assistant", 500, 100),
+        ];
+        let agg = Aggregator::from_records(records);
+        let day = agg.get_day("2026-04-16");
+        assert_eq!(day.tokens_in, 1500);
+        assert_eq!(day.tokens_out, 300);
+        assert!(day.cost > 0.0);
+    }
+
+    #[test]
+    fn test_by_project_rollup() {
+        let records = vec![
+            make_record("2026-04-16", "claude-sonnet-4-6", "voice-assistant", 1000, 0),
+            make_record("2026-04-16", "claude-sonnet-4-6", "kexp-player", 500, 0),
+        ];
+        let agg = Aggregator::from_records(records);
+        let day = agg.get_day("2026-04-16");
+        assert!(day.by_project.contains_key("voice-assistant"));
+        assert!(day.by_project.contains_key("kexp-player"));
+        assert_eq!(day.by_project["voice-assistant"].tokens_in, 1000);
+        assert_eq!(day.by_project["kexp-player"].tokens_in, 500);
+    }
+
+    #[test]
+    fn test_get_month_returns_correct_days() {
+        let records = vec![
+            make_record("2026-04-15", "claude-sonnet-4-6", "p", 100, 10),
+            make_record("2026-04-16", "claude-sonnet-4-6", "p", 200, 20),
+            make_record("2026-03-31", "claude-sonnet-4-6", "p", 50, 5),
+        ];
+        let agg = Aggregator::from_records(records);
+        let april = agg.get_month(2026, 4);
+        assert_eq!(april.len(), 2);
+        assert!(april.iter().all(|d| d.date.starts_with("2026-04")));
+    }
+
+    #[test]
+    fn test_empty_day_returns_default() {
+        let agg = Aggregator::from_records(vec![]);
+        let day = agg.get_day("2026-04-16");
+        assert_eq!(day.tokens_in, 0);
+        assert_eq!(day.cost, 0.0);
     }
 }
