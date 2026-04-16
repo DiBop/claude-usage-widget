@@ -61,7 +61,7 @@ pub fn derive_project_name(folder_name: &str, overrides: &HashMap<String, String
     }
 
     // Strip the leading '-' to get the encoded path
-    let encoded = &folder_name[1..];
+    let encoded = folder_name.strip_prefix('-').unwrap_or(folder_name);
 
     if let Some(home) = dirs::home_dir() {
         if let Some(resolved) = greedy_path_match(encoded, &home) {

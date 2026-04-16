@@ -18,7 +18,13 @@
     );
   }
 
-  let claudeDir = config.claude_dir ?? '';
+  $: claudeDir = config.claude_dir ?? '';
+  let overrides: Record<string, string> = {};
+  $: {
+    overrides = Object.fromEntries(
+      allProjects.map(p => [p, config.project_name_overrides[p] ?? ''])
+    );
+  }
   let saving = false;
   let error = '';
 
@@ -32,7 +38,9 @@
             .filter(([, v]) => v !== '' && !isNaN(Number(v)))
             .map(([k, v]) => [k, Number(v)])
         ),
-        project_name_overrides: config.project_name_overrides,
+        project_name_overrides: Object.fromEntries(
+          Object.entries(overrides).filter(([, v]) => v.trim() !== '')
+        ),
         claude_dir: claudeDir || null,
       };
       await invoke('set_config', { config: updated });
@@ -65,6 +73,17 @@
       {#if allProjects.length === 0}
         <p class="hint">No projects found yet. Use Claude Code in a project to see it here.</p>
       {/if}
+    </div>
+
+    <div class="section">
+      <div class="label">Project name overrides</div>
+      <p class="hint">Override the display name for a project folder.</p>
+      {#each allProjects as project}
+        <div class="budget-row">
+          <span class="budget-label">{project}</span>
+          <input type="text" class="name-input" placeholder="display name" bind:value={overrides[project]} />
+        </div>
+      {/each}
     </div>
 
     <div class="section">
@@ -112,6 +131,7 @@
   .budget-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .budget-label { flex: 1; font-size: 12px; color: #888; }
   input[type="number"] { width: 70px; background: #1a1d2e; border: 1px solid #2a2d3e; border-radius: 4px; color: #c9d1ff; padding: 4px 8px; font-size: 12px; }
+  .name-input { width: 100px; background: #1a1d2e; border: 1px solid #2a2d3e; border-radius: 4px; color: #c9d1ff; padding: 4px 8px; font-size: 12px; }
   .full-input { width: 100%; background: #1a1d2e; border: 1px solid #2a2d3e; border-radius: 4px; color: #c9d1ff; padding: 6px 8px; font-size: 12px; }
   .actions { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; }
   .cancel-btn { flex: 1; padding: 8px; background: #1a1d2e; border: 1px solid #2a2d3e; border-radius: 4px; color: #888; cursor: pointer; }
