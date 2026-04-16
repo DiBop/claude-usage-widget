@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod types;
+mod parser;
 
 fn main() {
     claude_usage_widget_lib::run()
