@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "kexp-player",
+  "productName": "claude-usage-widget",
   "version": "0.1.0",
-  "identifier": "com.kexp.player",
+  "identifier": "com.steven.claude-usage-widget",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,14 +12,14 @@
   "app": {
     "windows": [
       {
-        "title": "KEXP",
+        "title": "Claude Usage",
         "width": 420,
         "height": 720,
         "resizable": true
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; media-src https://kexp-mp3-128.streamguys1.com https://stream0.wfmu.org; img-src 'self' https: data: blob:; connect-src https://api.kexp.org https://wfmu.org; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
