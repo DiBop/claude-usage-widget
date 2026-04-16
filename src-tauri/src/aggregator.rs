@@ -129,6 +129,38 @@ impl Default for Aggregator {
     }
 }
 
+pub fn build_aggregator(claude_dir: &std::path::Path, config: &crate::types::Config) -> Aggregator {
+    let projects_dir = claude_dir.join("projects");
+    let Ok(entries) = std::fs::read_dir(&projects_dir) else {
+        return Aggregator::new();
+    };
+
+    let mut all_records = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() { continue }
+
+        let folder_name = path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+
+        let project = crate::parser::derive_project_name(&folder_name, &config.project_name_overrides);
+
+        let Ok(files) = std::fs::read_dir(&path) else { continue };
+        for file in files.flatten() {
+            let fpath = file.path();
+            if fpath.extension().and_then(|e| e.to_str()) != Some("jsonl") { continue }
+            if let Ok(records) = crate::parser::parse_session_file(&fpath, &project) {
+                all_records.extend(records);
+            }
+        }
+    }
+
+    Aggregator::from_records(all_records)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

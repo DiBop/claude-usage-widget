@@ -25,8 +25,16 @@ pub fn get_config(state: tauri::State<AppState>) -> Config {
 }
 
 #[tauri::command]
-pub fn set_config(config: Config, state: tauri::State<AppState>) -> Result<(), String> {
+pub fn set_config(config: Config, state: tauri::State<AppState>, app_handle: tauri::AppHandle) -> Result<(), String> {
     crate::config::save_config(&config, &state.config_path)?;
-    *state.config.lock().unwrap() = config;
+    *state.config.lock().unwrap() = config.clone();
+
+    // Rebuild aggregator with new config (e.g. updated project_name_overrides or claude_dir)
+    let claude_dir = crate::config::resolve_claude_dir(&config);
+    let new_agg = crate::aggregator::build_aggregator(&claude_dir, &config);
+    *state.aggregator.lock().unwrap() = new_agg;
+
+    use tauri::Emitter;
+    app_handle.emit("usage-updated", ()).ok();
     Ok(())
 }
