@@ -49,7 +49,6 @@ pub fn calculate_cost(
         + (cache_read as f64 / 1_000_000.0) * pricing.cache_read_per_mtok
 }
 
-#[allow(dead_code)]
 pub struct Aggregator {
     days: HashMap<String, UsageDay>,
 }
@@ -67,7 +66,7 @@ impl Aggregator {
 
     pub fn add_records(&mut self, records: Vec<UsageRecord>) {
         for rec in records {
-            let date = &rec.timestamp[..10]; // "YYYY-MM-DD"
+            let date = rec.timestamp.get(..10).unwrap_or("0000-00-00");
             let day = self.days.entry(date.to_string()).or_default();
 
             let pricing = get_pricing(&rec.model);
@@ -121,6 +120,12 @@ impl Aggregator {
     pub fn get_current_month(&self) -> Vec<UsageDay> {
         let now = chrono::Utc::now();
         self.get_month(now.year(), now.month())
+    }
+}
+
+impl Default for Aggregator {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
