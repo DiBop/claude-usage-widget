@@ -4,6 +4,7 @@
 mod types;
 mod parser;
 mod aggregator;
+mod config;
 
 fn main() {
     claude_usage_widget_lib::run()
